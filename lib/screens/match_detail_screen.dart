@@ -318,7 +318,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                     ),
                     const Divider(height: 22, color: AppTheme.borderSubtle),
                     const Text(
-                      '讓球主客和精算 (HHA · $10 官方彩池)',
+                      '讓球主客和精算 (HHA · \$10 官方彩池)',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
