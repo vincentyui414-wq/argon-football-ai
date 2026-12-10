@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/league.dart';
 import '../models/match_models.dart';
+import '../utils/hk_team_names.dart';
 import 'poisson_engine.dart';
 
 class DailyFetchResult {
@@ -29,8 +30,8 @@ class FootballApiService {
       'https://site.api.espn.com/apis/v2/sports/soccer';
 
   static const String _prefEnabledLeaguesKey = 'enabled_league_codes_v2';
-  static const String _prefCachePrefix = 'daily_matches_cache_v2_';
-  static const String _prefUpdatedPrefix = 'daily_matches_updated_v2_';
+  static const String _prefCachePrefix = 'daily_matches_cache_v3_';
+  static const String _prefUpdatedPrefix = 'daily_matches_updated_v3_';
 
   final http.Client _client;
   final Map<String, Map<String, TeamStandingStats>> _standingsMemoryCache = {};
@@ -343,12 +344,17 @@ class FootballApiService {
         final scoreStr = raw['score']?.toString();
         final score = statusState == 'pre' ? null : int.tryParse(scoreStr ?? '');
 
+        final rawFullName = team['displayName']?.toString() ?? 'Unknown';
+        final rawShortName =
+            team['shortDisplayName']?.toString() ?? rawFullName;
+        final hkName = HkTeamNames.translate(rawFullName);
+        final resolvedShortName =
+            hkName != rawFullName ? hkName : HkTeamNames.translate(rawShortName);
+
         return TeamInfo(
           id: teamId,
-          name: team['displayName']?.toString() ?? 'Unknown',
-          shortName: team['shortDisplayName']?.toString() ??
-              team['displayName']?.toString() ??
-              'Unknown',
+          name: rawFullName,
+          shortName: resolvedShortName,
           abbreviation: team['abbreviation']?.toString() ?? '',
           logoUrl: team['logo']?.toString() ?? '',
           form: raw['form']?.toString() ?? '',
@@ -469,10 +475,11 @@ class FootballApiService {
 
         for (final evRaw in events.take(5)) {
           final ev = evRaw as Map<String, dynamic>;
-          final opp =
+          final rawOpp =
               ((ev['opponent'] as Map<String, dynamic>?)?['displayName'])
                   ?.toString() ??
                   '對手';
+          final opp = HkTeamNames.translate(rawOpp);
           final atVs = ev['atVs']?.toString() ?? 'vs';
           final score = ev['score']?.toString() ?? '-';
           final result = ev['gameResult']?.toString().toUpperCase() ?? '-';
@@ -513,14 +520,16 @@ class FootballApiService {
                 DateTime.tryParse(ev['date']?.toString() ?? '')?.toUtc() ??
                     DateTime.now().toUtc(),
             competition: ev['competitionName']?.toString() ?? match.leagueNameZh,
-            homeTeamName:
-                ((h['team'] as Map<String, dynamic>?)?['displayName'])
-                    ?.toString() ??
-                    '',
-            awayTeamName:
-                ((a['team'] as Map<String, dynamic>?)?['displayName'])
-                    ?.toString() ??
-                    '',
+            homeTeamName: HkTeamNames.translate(
+              ((h['team'] as Map<String, dynamic>?)?['displayName'])
+                  ?.toString() ??
+                  '',
+            ),
+            awayTeamName: HkTeamNames.translate(
+              ((a['team'] as Map<String, dynamic>?)?['displayName'])
+                  ?.toString() ??
+                  '',
+            ),
             homeScore: int.tryParse(h['score']?.toString() ?? '') ?? 0,
             awayScore: int.tryParse(a['score']?.toString() ?? '') ?? 0,
           ));

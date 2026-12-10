@@ -2,8 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:football_analyst_app/models/league.dart';
 import 'package:football_analyst_app/models/match_models.dart';
 import 'package:football_analyst_app/services/poisson_engine.dart';
+import 'package:football_analyst_app/utils/hk_team_names.dart';
 
 void main() {
+  group('Hong Kong Team Name Translator', () {
+    test('translates European, Asian, and accented club names to HK names', () {
+      expect(HkTeamNames.translate('Arsenal'), '阿仙奴');
+      expect(HkTeamNames.translate('Manchester City'), '曼城');
+      expect(HkTeamNames.translate('Tottenham Hotspur'), '熱刺');
+      expect(HkTeamNames.translate('Atlético Madrid'), '馬德里體育會');
+      expect(HkTeamNames.translate('Internazionale'), '國際米蘭');
+      expect(HkTeamNames.translate('TSG Hoffenheim'), '賀芬咸');
+      expect(HkTeamNames.translate('Bodø/Glimt'), '波杜基林特');
+      expect(HkTeamNames.translate('Al Nassr'), '艾納斯');
+      expect(HkTeamNames.translate('Yokohama F. Marinos'), '橫濱水手');
+      expect(HkTeamNames.translate('Inter Miami CF'), '國際邁阿密');
+    });
+  });
+
   group('GlobalLeagues Hong Kong Exclusion', () {
     test('no Hong Kong leagues exist in catalog and guard blocks HK keywords', () {
       for (final league in GlobalLeagues.all) {

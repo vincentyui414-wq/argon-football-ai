@@ -80,7 +80,9 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       if (_searchQuery.isNotEmpty) {
         final q = _searchQuery.toLowerCase();
-        final hit = m.home.name.toLowerCase().contains(q) ||
+        final hit = m.home.shortName.toLowerCase().contains(q) ||
+            m.away.shortName.toLowerCase().contains(q) ||
+            m.home.name.toLowerCase().contains(q) ||
             m.away.name.toLowerCase().contains(q) ||
             m.leagueNameZh.toLowerCase().contains(q);
         if (!hit) return false;
@@ -294,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onChanged: (v) => setState(() => _searchQuery = v.trim()),
                 style: const TextStyle(fontSize: 13),
                 decoration: const InputDecoration(
-                  hintText: '搜尋球隊或聯賽（例如 Arsenal、英超、日職）',
+                  hintText: '搜尋球隊或聯賽（例如 阿仙奴、利物浦、英超）',
                   prefixIcon: Icon(Icons.search_rounded, size: 18),
                   isDense: true,
                 ),
