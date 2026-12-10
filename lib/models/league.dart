@@ -177,12 +177,12 @@ class GlobalLeagues {
       avgGoalsPerMatch: 2.62,
     ),
     LeagueConfig(
-      code: 'kor.1',
-      nameZh: '韓職聯',
-      nameEn: 'K League 1',
-      countryFlag: '🇰🇷',
-      region: LeagueRegion.asiaOceania,
-      avgGoalsPerMatch: 2.58,
+      code: 'gre.1',
+      nameZh: '希超',
+      nameEn: 'Super League Greece',
+      countryFlag: '🇬🇷',
+      region: LeagueRegion.europeOther,
+      avgGoalsPerMatch: 2.55,
     ),
     LeagueConfig(
       code: 'aus.1',
@@ -193,7 +193,7 @@ class GlobalLeagues {
       avgGoalsPerMatch: 3.05,
     ),
     LeagueConfig(
-      code: 'sau.1',
+      code: 'ksa.1',
       nameZh: '沙地聯',
       nameEn: 'Saudi Pro League',
       countryFlag: '🇸🇦',

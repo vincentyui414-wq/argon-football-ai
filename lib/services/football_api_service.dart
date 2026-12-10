@@ -28,9 +28,9 @@ class FootballApiService {
   static const String _standingsBaseUrl =
       'https://site.api.espn.com/apis/v2/sports/soccer';
 
-  static const String _prefEnabledLeaguesKey = 'enabled_league_codes_v1';
-  static const String _prefCachePrefix = 'daily_matches_cache_v1_';
-  static const String _prefUpdatedPrefix = 'daily_matches_updated_v1_';
+  static const String _prefEnabledLeaguesKey = 'enabled_league_codes_v2';
+  static const String _prefCachePrefix = 'daily_matches_cache_v2_';
+  static const String _prefUpdatedPrefix = 'daily_matches_updated_v2_';
 
   final http.Client _client;
   final Map<String, Map<String, TeamStandingStats>> _standingsMemoryCache = {};
@@ -64,7 +64,7 @@ class FootballApiService {
   }
 
   /// Fetches daily matches for a given HKT date (0 = today, 1 = tomorrow, etc.).
-  /// Uses local daily cache unless [forceRefresh] is true or the cache is from a different day.
+  /// Uses local daily cache unless [forceRefresh] is true or the cache is empty/stale.
   Future<DailyFetchResult> fetchDailyMatches({
     required DateTime targetHktDate,
     bool forceRefresh = false,
@@ -77,25 +77,26 @@ class FootballApiService {
       final updatedIso = prefs.getString('$_prefUpdatedPrefix$dateKey');
       if (cachedJson != null && updatedIso != null) {
         final updatedAt = DateTime.tryParse(updatedIso);
-        // Auto-expire cache after 3 hours on same day so odds & live scores stay fresh
         if (updatedAt != null &&
             nowHkt().difference(updatedAt).inMinutes < 180) {
           try {
             final decoded = jsonDecode(cachedJson) as List<dynamic>;
-            final matches = decoded
-                .map((e) => FootballMatch.fromJson(
-                      Map<String, dynamic>.from(e as Map),
-                    ))
-                .where((m) => !GlobalLeagues.isExcluded(m.leagueCode))
-                .map((m) => m.copyWith(prediction: PoissonEngine.predict(m)))
-                .toList();
-            matches.sort((a, b) => a.kickoffUtc.compareTo(b.kickoffUtc));
-            return DailyFetchResult(
-              matches: matches,
-              updatedAtHkt: updatedAt,
-              fromCache: true,
-              leaguesFetched: matches.map((m) => m.leagueCode).toSet().length,
-            );
+            if (decoded.isNotEmpty) {
+              final matches = decoded
+                  .map((e) => FootballMatch.fromJson(
+                        Map<String, dynamic>.from(e as Map),
+                      ))
+                  .where((m) => !GlobalLeagues.isExcluded(m.leagueCode))
+                  .map((m) => m.copyWith(prediction: PoissonEngine.predict(m)))
+                  .toList();
+              matches.sort((a, b) => a.kickoffUtc.compareTo(b.kickoffUtc));
+              return DailyFetchResult(
+                matches: matches,
+                updatedAtHkt: updatedAt,
+                fromCache: true,
+                leaguesFetched: matches.map((m) => m.leagueCode).toSet().length,
+              );
+            }
           } catch (_) {
             // Fall through to live fetch on corrupted cache
           }
@@ -110,23 +111,28 @@ class FootballApiService {
         )
         .toList();
 
-    // HKT is UTC+8, so a full HKT calendar day spans [targetHktDate - 1d, targetHktDate] in UTC.
-    final prevDay = targetHktDate.subtract(const Duration(days: 1));
-    final espnDateRange =
-        '${DateFormat('yyyyMMdd').format(prevDay)}-${DateFormat('yyyyMMdd').format(targetHktDate)}';
+    // HKT is UTC+8, so a full HKT calendar day spans two UTC dates:
+    // prevDay (for HKT 00:00–07:59 early morning) and targetHktDate (for HKT 08:00–23:59).
+    // ESPN soccer scoreboard requires single-date format ?dates=YYYYMMDD (ranges return HTTP 400).
+    final prevDayYmd = DateFormat('yyyyMMdd')
+        .format(targetHktDate.subtract(const Duration(days: 1)));
+    final targetDayYmd = DateFormat('yyyyMMdd').format(targetHktDate);
 
     final allMatches = <FootballMatch>[];
     int leaguesSucceeded = 0;
 
-    // Fetch in parallel batches of 6 to stay fast and polite
-    const batchSize = 6;
+    // Fetch in parallel batches of 8 for fast loading
+    const batchSize = 8;
     for (int i = 0; i < leagues.length; i += batchSize) {
       final batch = leagues.sublist(
         i,
         (i + batchSize > leagues.length) ? leagues.length : i + batchSize,
       );
       final results = await Future.wait(
-        batch.map((league) => _fetchLeagueDay(league, espnDateRange, dateKey)),
+        batch.map(
+          (league) =>
+              _fetchLeagueDay(league, [prevDayYmd, targetDayYmd], dateKey),
+        ),
       );
       for (final list in results) {
         if (list != null) {
@@ -145,14 +151,16 @@ class FootballApiService {
       ..sort((a, b) => a.kickoffUtc.compareTo(b.kickoffUtc));
 
     final updatedAtHkt = nowHkt();
-    await prefs.setString(
-      '$_prefCachePrefix$dateKey',
-      jsonEncode(sorted.map((m) => m.toJson()).toList()),
-    );
-    await prefs.setString(
-      '$_prefUpdatedPrefix$dateKey',
-      updatedAtHkt.toIso8601String(),
-    );
+    if (sorted.isNotEmpty) {
+      await prefs.setString(
+        '$_prefCachePrefix$dateKey',
+        jsonEncode(sorted.map((m) => m.toJson()).toList()),
+      );
+      await prefs.setString(
+        '$_prefUpdatedPrefix$dateKey',
+        updatedAtHkt.toIso8601String(),
+      );
+    }
 
     return DailyFetchResult(
       matches: sorted,
@@ -164,40 +172,53 @@ class FootballApiService {
 
   Future<List<FootballMatch>?> _fetchLeagueDay(
     LeagueConfig league,
-    String espnDateRange,
+    List<String> ymdDates,
     String targetHktDateKey,
   ) async {
     try {
-      final url = Uri.parse(
-        '$_baseUrl/${league.code}/scoreboard?dates=$espnDateRange',
+      final responses = await Future.wait(
+        ymdDates.map((ymd) async {
+          try {
+            final url = Uri.parse(
+              '$_baseUrl/${league.code}/scoreboard?dates=$ymd',
+            );
+            return await _client.get(url).timeout(const Duration(seconds: 9));
+          } catch (_) {
+            return null;
+          }
+        }),
       );
-      final response = await _client.get(url).timeout(const Duration(seconds: 9));
-      if (response.statusCode != 200) return null;
 
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final events = (data['events'] as List<dynamic>?) ?? const [];
-      if (events.isEmpty) return const [];
+      final matchingRawEvents = <String, Map<String, dynamic>>{};
+      bool anyOk = false;
 
-      // Filter events belonging to targetHktDateKey first so we only fetch standings if matches exist
-      final matchingRawEvents = <Map<String, dynamic>>[];
-      for (final raw in events) {
-        final ev = Map<String, dynamic>.from(raw as Map);
-        final dateStr = ev['date']?.toString();
-        final kickoffUtc =
-            DateTime.tryParse(dateStr ?? '')?.toUtc() ?? DateTime.now().toUtc();
-        final kickoffHkt = kickoffUtc.add(const Duration(hours: 8));
-        if (hktDateKey(kickoffHkt) == targetHktDateKey) {
-          matchingRawEvents.add(ev);
+      for (final response in responses) {
+        if (response == null || response.statusCode != 200) continue;
+        anyOk = true;
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final events = (data['events'] as List<dynamic>?) ?? const [];
+        for (final raw in events) {
+          final ev = Map<String, dynamic>.from(raw as Map);
+          final id = ev['id']?.toString() ?? '';
+          if (id.isEmpty) continue;
+          final dateStr = ev['date']?.toString();
+          final kickoffUtc =
+              DateTime.tryParse(dateStr ?? '')?.toUtc() ?? DateTime.now().toUtc();
+          final kickoffHkt = kickoffUtc.add(const Duration(hours: 8));
+          if (hktDateKey(kickoffHkt) == targetHktDateKey) {
+            matchingRawEvents[id] = ev;
+          }
         }
       }
 
+      if (!anyOk) return null;
       if (matchingRawEvents.isEmpty) return const [];
 
-      // Fetch league standings (cached in memory) to power accurate Poisson ratings
+      // Fetch league standings (cached in memory) to power accurate Argon 4.0 Dixon-Coles ratings
       final standings = await _getLeagueStandings(league.code);
 
       final parsed = <FootballMatch>[];
-      for (final ev in matchingRawEvents) {
+      for (final ev in matchingRawEvents.values) {
         final match = _parseEvent(ev, league, standings);
         if (match != null) {
           parsed.add(
