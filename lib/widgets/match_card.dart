@@ -376,7 +376,9 @@ class MatchCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '和 ${(pred.drawProb * 100).toStringAsFixed(0)}% · 讓和[-1] ${(pred.hhaHomeMinus1DrawProb * 100).toStringAsFixed(0)}% · 大2.5 ${(pred.over25Prob * 100).toStringAsFixed(0)}%',
+                      pred.hkjcLikelyHilLine >= 3.5
+                          ? '和 ${(pred.drawProb * 100).toStringAsFixed(0)}% · 讓和[-1] ${(pred.hhaHomeMinus1DrawProb * 100).toStringAsFixed(0)}% · 大3.5 ${(pred.over35Prob * 100).toStringAsFixed(0)}%'
+                          : '和 ${(pred.drawProb * 100).toStringAsFixed(0)}% · 讓和[-1] ${(pred.hhaHomeMinus1DrawProb * 100).toStringAsFixed(0)}% · 大2.5 ${(pred.over25Prob * 100).toStringAsFixed(0)}%',
                       style: const TextStyle(
                         fontSize: 10.5,
                         color: AppTheme.textSecondary,

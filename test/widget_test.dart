@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:football_analyst_app/models/league.dart';
 import 'package:football_analyst_app/models/match_models.dart';
+import 'package:football_analyst_app/services/parlay_engine.dart';
 import 'package:football_analyst_app/services/poisson_engine.dart';
 import 'package:football_analyst_app/utils/hk_team_names.dart';
 
@@ -156,6 +157,83 @@ void main() {
       );
       expect(hedge.hedgeStake, closeTo(500.0, 0.01));
       expect(hedge.guaranteedProfit, closeTo(650.0, 0.01));
+    });
+  });
+
+  group('HKJC ParlayEngine (2x1 to 5x31)', () {
+    ParlayLeg makeLeg(String id, double odds, double prob) {
+      final dummyMatch = FootballMatch(
+        id: id,
+        leagueCode: 'eng.1',
+        leagueNameZh: '英超',
+        countryFlag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
+        region: LeagueRegion.europeTop5,
+        kickoffUtc: DateTime.utc(2026, 12, 12, 15, 0),
+        statusState: 'pre',
+        statusDetail: 'Scheduled',
+        venue: '',
+        home: const TeamInfo(
+          id: 'h',
+          name: 'Arsenal',
+          shortName: '阿仙奴',
+          abbreviation: 'ARS',
+          logoUrl: '',
+          form: 'WWWWW',
+          recordSummary: '',
+        ),
+        away: const TeamInfo(
+          id: 'a',
+          name: 'Fulham',
+          shortName: '富咸',
+          abbreviation: 'FUL',
+          logoUrl: '',
+          form: 'LLLLL',
+          recordSummary: '',
+        ),
+      );
+      return ParlayLeg(
+        match: dummyMatch,
+        marketLabel: '主勝',
+        hkjcPoolCode: 'HAD',
+        decimalOdds: odds,
+        modelProbability: prob,
+        expectedValue: (odds * prob) - 1.0,
+        tier: ArgonTier.sTier,
+        lineupGateLabel: '初盤觀察',
+      );
+    }
+
+    test('computes exact 5x31 stake (31 lines), max payout, and probabilities', () {
+      final type5x31 = HkjcParlayType.all.firstWhere((t) => t.code == '5x31');
+      final legs = List.generate(5, (i) => makeLeg('m$i', 2.0, 0.5));
+      final calc = ParlayEngine.calculate(
+        type: type5x31,
+        legs: legs,
+        unitStake: 10.0,
+      );
+
+      expect(calc.totalStake, 310.0);
+      // With all 5 legs @ 2.0 and $10/line: (1+2)^5 - 1 = 242 -> $2420 max payout!
+      expect(calc.maxPayout, closeTo(2420.0, 0.01));
+      expect(calc.allHitProbability, closeTo(1 / 32, 0.0001));
+      // Any return = 1 - P(0 hits) = 31/32 = 96.875%
+      expect(calc.anyReturnProbability, closeTo(31 / 32, 0.0001));
+      expect(calc.breakdowns.length, 5); // hits 5,4,3,2,1
+    });
+
+    test('computes exact 4x5 stake (5 lines) and breakeven math', () {
+      final type4x5 = HkjcParlayType.all.firstWhere((t) => t.code == '4x5');
+      final legs = List.generate(4, (i) => makeLeg('m$i', 2.0, 0.55));
+      final calc = ParlayEngine.calculate(
+        type: type4x5,
+        legs: legs,
+        unitStake: 10.0,
+      );
+
+      expect(calc.totalStake, 50.0);
+      // 4 lines of 3x1 (4 * 8 * $10 = $320) + 1 line of 4x1 (16 * $10 = $160) = $480
+      expect(calc.maxPayout, closeTo(480.0, 0.01));
+      expect(calc.expectedValuePercent, greaterThan(0));
     });
   });
 }

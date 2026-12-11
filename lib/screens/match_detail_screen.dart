@@ -349,20 +349,66 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                     ),
                     const Divider(height: 22, color: AppTheme.borderSubtle),
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          '馬會入球大細 (HIL · 1.5 / 2.5 / 3.5 / 4.5)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.accentCyan,
+                          ),
+                        ),
+                        if (pred.hkjcLikelyHilLine >= 3.5)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.valueGold.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              '馬會常開 3.5 球',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.valueGold,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (pred.hkjcLikelyHilLine >= 3.5) ...[
+                      const SizedBox(height: 4),
+                      const Text(
+                        '提示：此場預期入球偏高，外圍開 2.5 時馬會通常取消 2.5 改開 3.5 球盤，建議重點睇大/細 3.5 球。',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
                         _MiniMetric(
-                          label: '大 1.5 球',
+                          label: '大 1.5',
                           value: '${(pred.over15Prob * 100).toStringAsFixed(0)}%',
                         ),
                         _MiniMetric(
-                          label: 'HIL 大 2.5',
+                          label: '大 2.5',
                           value: '${(pred.over25Prob * 100).toStringAsFixed(0)}%',
-                          highlight: pred.over25Prob >= 0.55,
+                          highlight: pred.hkjcLikelyHilLine == 2.5 &&
+                              pred.over25Prob >= 0.55,
                         ),
                         _MiniMetric(
-                          label: '大 3.5 球',
-                          value: '${(pred.over35Prob * 100).toStringAsFixed(0)}%',
+                          label: '大 3.5 / 細 3.5',
+                          value:
+                              '${(pred.over35Prob * 100).toStringAsFixed(0)}% / ${(pred.under35Prob * 100).toStringAsFixed(0)}%',
+                          highlight: pred.hkjcLikelyHilLine >= 3.5,
                         ),
                         _MiniMetric(
                           label: '兩隊入球',

@@ -22,6 +22,7 @@ class _ValueCalculatorScreenState extends State<ValueCalculatorScreen> {
   FootballMatch? _selectedMatch;
   int _toolMode = 0; // 0 = HAD/HIL EV + Shin去水, 1 = 合成DNB ($10拆注), 2 = 尾關鎖利對沖
   bool _is1X2Mode = true;
+  double _hilLine = 3.5; // 1.5, 2.5, 3.5, 4.5 (HKJC frequently uses 3.5 instead of 2.5)
 
   final _bankrollCtrl = TextEditingController(text: '2000');
 
@@ -33,11 +34,11 @@ class _ValueCalculatorScreenState extends State<ValueCalculatorScreen> {
   final _drawProbCtrl = TextEditingController(text: '26.0');
   final _awayProbCtrl = TextEditingController(text: '26.0');
 
-  // O/U 2.5 controllers
-  final _overOddsCtrl = TextEditingController(text: '1.85');
-  final _underOddsCtrl = TextEditingController(text: '1.85');
-  final _overProbCtrl = TextEditingController(text: '56.0');
-  final _underProbCtrl = TextEditingController(text: '44.0');
+  // O/U (HIL 1.5 / 2.5 / 3.5 / 4.5) controllers
+  final _overOddsCtrl = TextEditingController(text: '2.15');
+  final _underOddsCtrl = TextEditingController(text: '1.62');
+  final _overProbCtrl = TextEditingController(text: '42.0');
+  final _underProbCtrl = TextEditingController(text: '58.0');
 
   // Synthetic DNB controllers
   final _dnbTotalStakeCtrl = TextEditingController(text: '100');
@@ -66,6 +67,21 @@ class _ValueCalculatorScreenState extends State<ValueCalculatorScreen> {
     }
   }
 
+  void _syncHilProbsForLine(PoissonPrediction pred, double line) {
+    double overP;
+    if (line <= 1.5) {
+      overP = pred.over15Prob;
+    } else if (line <= 2.5) {
+      overP = pred.over25Prob;
+    } else if (line <= 3.5) {
+      overP = pred.over35Prob;
+    } else {
+      overP = pred.over45Prob;
+    }
+    _overProbCtrl.text = (overP * 100).toStringAsFixed(1);
+    _underProbCtrl.text = ((1.0 - overP) * 100).toStringAsFixed(1);
+  }
+
   void _applyMatch(FootballMatch match) {
     final pred = match.prediction;
     setState(() {
@@ -74,8 +90,8 @@ class _ValueCalculatorScreenState extends State<ValueCalculatorScreen> {
         _homeProbCtrl.text = (pred.homeWinProb * 100).toStringAsFixed(1);
         _drawProbCtrl.text = (pred.drawProb * 100).toStringAsFixed(1);
         _awayProbCtrl.text = (pred.awayWinProb * 100).toStringAsFixed(1);
-        _overProbCtrl.text = (pred.over25Prob * 100).toStringAsFixed(1);
-        _underProbCtrl.text = (pred.under25Prob * 100).toStringAsFixed(1);
+        _hilLine = pred.hkjcLikelyHilLine;
+        _syncHilProbsForLine(pred, _hilLine);
       }
       if (match.odds != null) {
         if (match.odds!.homeDecimal != null) {
@@ -89,10 +105,10 @@ class _ValueCalculatorScreenState extends State<ValueCalculatorScreen> {
         if (match.odds!.awayDecimal != null) {
           _awayOddsCtrl.text = match.odds!.awayDecimal!.toStringAsFixed(2);
         }
-        if (match.odds!.over25Decimal != null) {
+        if (_hilLine == 2.5 && match.odds!.over25Decimal != null) {
           _overOddsCtrl.text = match.odds!.over25Decimal!.toStringAsFixed(2);
         }
-        if (match.odds!.under25Decimal != null) {
+        if (_hilLine == 2.5 && match.odds!.under25Decimal != null) {
           _underOddsCtrl.text = match.odds!.under25Decimal!.toStringAsFixed(2);
         }
       }
@@ -208,7 +224,7 @@ class _ValueCalculatorScreenState extends State<ValueCalculatorScreen> {
       final shin = PoissonEngine.shinDevig([oOdds, uOdds]);
       results = [
         PoissonEngine.evaluateSelection(
-          marketLabel: '入球大 2.5',
+          marketLabel: '入球大 ${_hilLine.toStringAsFixed(1)}',
           hkjcPoolCode: 'HIL',
           modelProbability: oProb,
           decimalOdds: oOdds,
@@ -216,7 +232,7 @@ class _ValueCalculatorScreenState extends State<ValueCalculatorScreen> {
           signalAgreementScore: 5,
         ),
         PoissonEngine.evaluateSelection(
-          marketLabel: '入球細 2.5',
+          marketLabel: '入球細 ${_hilLine.toStringAsFixed(1)}',
           hkjcPoolCode: 'HIL',
           modelProbability: uProb,
           decimalOdds: uOdds,
@@ -280,12 +296,75 @@ class _ValueCalculatorScreenState extends State<ValueCalculatorScreen> {
                 SegmentedButton<bool>(
                   segments: const [
                     ButtonSegment(value: true, label: Text('HAD 主客和 (\$10)')),
-                    ButtonSegment(value: false, label: Text('HIL 大細2.5 (\$10)')),
+                    ButtonSegment(value: false, label: Text('HIL 入球大細 (\$10)')),
                   ],
                   selected: {_is1X2Mode},
                   onSelectionChanged: (s) =>
                       setState(() => _is1X2Mode = s.first),
                 ),
+                if (!_is1X2Mode) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Text(
+                        '馬會球盤線：',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                      ...[1.5, 2.5, 3.5, 4.5].map((line) {
+                        final active = _hilLine == line;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: InkWell(
+                            onTap: () {
+                              setState(() {
+                                _hilLine = line;
+                                if (_selectedMatch?.prediction != null) {
+                                  _syncHilProbsForLine(
+                                    _selectedMatch!.prediction!,
+                                    line,
+                                  );
+                                }
+                              });
+                            },
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? AppTheme.valueGold.withValues(alpha: 0.2)
+                                    : AppTheme.surfaceElevated,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: active
+                                      ? AppTheme.valueGold
+                                      : AppTheme.borderSubtle,
+                                ),
+                              ),
+                              child: Text(
+                                '${line.toStringAsFixed(1)} 球',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: active
+                                      ? FontWeight.w800
+                                      : FontWeight.w500,
+                                  color: active
+                                      ? AppTheme.valueGold
+                                      : AppTheme.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -342,14 +421,14 @@ class _ValueCalculatorScreenState extends State<ValueCalculatorScreen> {
                   ),
                 ] else ...[
                   _OddsProbRow(
-                    label: '大 2.5',
+                    label: '大 ${_hilLine.toStringAsFixed(1)}',
                     oddsCtrl: _overOddsCtrl,
                     probCtrl: _overProbCtrl,
                     onChanged: () => setState(() {}),
                   ),
                   const SizedBox(height: 10),
                   _OddsProbRow(
-                    label: '細 2.5',
+                    label: '細 ${_hilLine.toStringAsFixed(1)}',
                     oddsCtrl: _underOddsCtrl,
                     probCtrl: _underProbCtrl,
                     onChanged: () => setState(() {}),

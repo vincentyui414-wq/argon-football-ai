@@ -316,6 +316,7 @@ class PoissonEngine {
     double over15 = 0.0;
     double over25 = 0.0;
     double over35 = 0.0;
+    double over45 = 0.0;
     double bttsYes = 0.0;
     double hhaHomeMinus1Win = 0.0;
     double hhaHomeMinus1Draw = 0.0;
@@ -345,6 +346,7 @@ class PoissonEngine {
         if (total >= 2) over15 += p;
         if (total >= 3) over25 += p;
         if (total >= 4) over35 += p;
+        if (total >= 5) over45 += p;
         if (h >= 1 && a >= 1) bttsYes += p;
       }
     }
@@ -356,11 +358,21 @@ class PoissonEngine {
       over15 /= totalProb;
       over25 /= totalProb;
       over35 /= totalProb;
+      over45 /= totalProb;
       bttsYes /= totalProb;
       hhaHomeMinus1Win /= totalProb;
       hhaHomeMinus1Draw /= totalProb;
       hhaAwayMinus1Draw /= totalProb;
     }
+
+    // HKJC HIL line shift logic: when overseas O2.5 is hot (<1.68) or total xG >= 2.95,
+    // HKJC typically drops 2.5 and opens 3.5 goals instead.
+    final totalXg = homeLambda + awayLambda;
+    final bool hkjcShiftsTo35 =
+        (match.odds?.over25Decimal != null && match.odds!.over25Decimal! < 1.68) ||
+            totalXg >= 2.95;
+    final double hkjcLikelyHilLine =
+        hkjcShiftsTo35 ? 3.5 : (totalXg <= 2.05 ? 1.5 : 2.5);
 
     final hhaAwayPlus1 = draw + awayWin;
     scores.sort((a, b) => b.probability.compareTo(a.probability));
@@ -459,7 +471,7 @@ class PoissonEngine {
         ));
       }
 
-      if (odds.hasOverUnder) {
+      if (odds.hasOverUnder && !hkjcShiftsTo35) {
         final shinOu = shinDevig([odds.over25Decimal!, odds.under25Decimal!]);
         opportunities.add(evaluateSelection(
           marketLabel: '入球大 2.5',
@@ -514,10 +526,10 @@ class PoissonEngine {
     String? crossPoolNote;
     if (odds?.homeDecimal != null && odds!.homeDecimal! < 1.55) {
       crossPoolNote =
-          '主勝 HAD 賠率過熱 (<1.55)，Argon 4.0 建議改睇低抽水彩池：入球大細 (HIL) / 角球大細 (CHL) 或精算「讓球和 [-1]」(${(hhaHomeMinus1Draw * 100).toStringAsFixed(1)}%)。';
+          '主勝 HAD 賠率過熱 (<1.55)，Argon 4.0 建議改睇低抽水彩池：入球大細 (HIL ${hkjcLikelyHilLine} 球) / 角球大細 (CHL) 或精算「讓球和 [-1]」(${(hhaHomeMinus1Draw * 100).toStringAsFixed(1)}%)。';
     } else if (odds?.awayDecimal != null && odds!.awayDecimal! < 1.55) {
       crossPoolNote =
-          '客勝 HAD 賠率過熱 (<1.55)，建議轉往 HIL/CHL 低抽水彩池或精算「讓球和 [+1]」(${(hhaAwayMinus1Draw * 100).toStringAsFixed(1)}%)。';
+          '客勝 HAD 賠率過熱 (<1.55)，建議轉往 HIL ${hkjcLikelyHilLine} 球 / CHL 低抽水彩池或精算「讓球和 [+1]」(${(hhaAwayMinus1Draw * 100).toStringAsFixed(1)}%)。';
     }
 
     // In-Play Hedging & Cash-Out Trigger (Argon 4.0 Dimension 11)
@@ -531,12 +543,15 @@ class PoissonEngine {
     } else if (bestValue != null) {
       tags.add('🔥 ${bestValue.tier.shortLabel} (${bestValue.marketLabel})');
     }
+    if (hkjcShiftsTo35) {
+      tags.add('馬會大細常開 3.5 球 (大3.5 ${(over35 * 100).toStringAsFixed(0)}%)');
+    }
     if (hhaHomeMinus1Draw >= 0.25) {
       tags.add('讓球和 [-1] 精算 ${(hhaHomeMinus1Draw * 100).toStringAsFixed(0)}%');
     }
-    if (homeLambda + awayLambda >= 2.95) {
+    if (totalXg >= 2.95) {
       tags.add('HIL 大球傾向');
-    } else if (homeLambda + awayLambda <= 2.15) {
+    } else if (totalXg <= 2.15) {
       tags.add('HIL 防守小球向');
     }
     if (bttsYes >= 0.58) tags.add('兩隊入球機會高');
@@ -562,6 +577,9 @@ class PoissonEngine {
       over25Prob: over25,
       under25Prob: 1.0 - over25,
       over35Prob: over35,
+      under35Prob: 1.0 - over35,
+      over45Prob: over45,
+      hkjcLikelyHilLine: hkjcLikelyHilLine,
       bttsYesProb: bttsYes,
       hhaHomeMinus1WinProb: hhaHomeMinus1Win,
       hhaHomeMinus1DrawProb: hhaHomeMinus1Draw,

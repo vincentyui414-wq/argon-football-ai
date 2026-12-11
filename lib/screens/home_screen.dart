@@ -6,6 +6,7 @@ import '../models/match_models.dart';
 import '../services/football_api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/match_card.dart';
+import '../widgets/parlay_builder_card.dart';
 import 'league_settings_screen.dart';
 import 'match_detail_screen.dart';
 import 'value_calculator_screen.dart';
@@ -437,7 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (picks.isEmpty) {
+    if (_matches.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -451,7 +452,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 12),
               const Text(
-                '呢日暫時未發現通過 Argon 4.0 濾網嘅價值盤。\n可切換「明日 / 後日」，或用「馬會工具」輸入最新足智彩賠率覆核。',
+                '呢日暫時無賽事資料。\n可切換「明日 / 後日」，或用「馬會工具」輸入最新足智彩賠率覆核。',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
               ),
@@ -467,72 +468,27 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    // Build Argon 4.0 $10 Parlay Suggestion Card if >= 2 picks
-    final top2 = picks.take(2).toList();
-    final combinedOdds2 = top2.fold<double>(
-      1.0,
-      (acc, m) => acc * m.prediction!.bestValue!.decimalOdds,
-    );
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       children: [
-        if (top2.length == 2) ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        '🎯 Argon 4.0 過關建議 · \$10 官方彩池 2 串 1',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.pitchGreen,
-                        ),
-                      ),
-                      Text(
-                        '${combinedOdds2.toStringAsFixed(2)}x',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.valueGold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ...top2.map((m) {
-                    final v = m.prediction!.bestValue!;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        '• [${v.hkjcPoolCode}] ${m.home.shortName} vs ${m.away.shortName} → ${v.marketLabel} @ ${v.decimalOdds.toStringAsFixed(2)} (${v.lineupGateLabel})',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 6),
-                  const Text(
-                    '提示：必須於開賽前 45 分鐘 (T-45) 覆核正選名單後方可確認落注；嚴禁混入 \$200 HDC 亞洲讓球盤。',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
+        ParlayBuilderCard(
+          matches: _matches,
+          onTapMatch: _openMatchDetail,
+        ),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Text(
+            picks.isEmpty
+                ? '當日未發現高於門檻的單場價值盤（已用模型最高勝率配對上方過關）'
+                : '當日單場 Argon 4.0 焦點價值盤 (${picks.length} 場)',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textSecondary,
             ),
           ),
-          const SizedBox(height: 12),
-        ],
+        ),
         ...picks.asMap().entries.map((entry) {
           final i = entry.key;
           final m = entry.value;

@@ -264,6 +264,9 @@ class PoissonPrediction {
   final double over25Prob;
   final double under25Prob;
   final double over35Prob;
+  final double under35Prob;
+  final double over45Prob;
+  final double hkjcLikelyHilLine; // 1.5, 2.5, or 3.5 (HKJC often shifts hot 2.5 to 3.5)
   final double bttsYesProb;
   final double hhaHomeMinus1WinProb; // Home wins by >=2
   final double hhaHomeMinus1DrawProb; // Exact 1-goal home win (讓球和 -1)
@@ -289,6 +292,9 @@ class PoissonPrediction {
     required this.over25Prob,
     required this.under25Prob,
     required this.over35Prob,
+    required this.under35Prob,
+    required this.over45Prob,
+    required this.hkjcLikelyHilLine,
     required this.bttsYesProb,
     required this.hhaHomeMinus1WinProb,
     required this.hhaHomeMinus1DrawProb,
